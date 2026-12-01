@@ -1,0 +1,832 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Timeline screen (video 15)</title>
+<!--
+  Laptop screen for the thumbnail: a light, minimal video editor showing only a timeline.
+  Page size is 1728 x 1117 points; rendered at 2x it is 3456 x 2234 (16-inch MacBook Pro).
+  ?w=1915 (with render_screen.py --width 1915) widens the page for a 16:9 monitor: every clip, cut, ruler tick and the
+  playhead move out by the same factor, so the layout keeps its place on the screen while text, icons and logos stop
+  being stretched sideways.
+  Render with:  python3 engine/render_screen.py
+  Everything that is likely to change (colours, tracks, clips, playhead) is in the first <script> block.
+-->
+<style>
+  :root {
+    --bg: #F3F4F7; --panel: #FFFFFF; --line: #E2E5EB; --lane: #E7EAF0;
+    --ink: #161A23; --ink2: #566072; --ink3: #9AA3B3;
+    --play: #FF4A26;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: var(--W, 1728px); height: 1117px; overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  svg { display: block; }
+
+  /* ---- macOS menu bar (the strip beside the notch) ---- */
+  .menubar { position: absolute; left: 0; top: 0; width: var(--W, 1728px); height: 37px; background: #E6E8EE;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 18px 0 22px; font-size: 14px; color: #20242D; }
+  .menubar .l, .menubar .r { display: flex; align-items: center; gap: 20px; }
+  .menubar .apple { font-size: 17px; margin-right: 2px; }
+  .menubar b { font-weight: 700; }
+  .menubar .r { gap: 16px; }
+  .menubar .r svg { opacity: .82; }
+  .notch { position: absolute; top: 0; left: 775px; width: 178px; height: 30px; background: #000; border-radius: 0 0 10px 10px; }
+
+  /* ---- app window ---- */
+  .titlebar { position: absolute; left: 0; top: 37px; width: var(--W, 1728px); height: 60px; background: var(--panel);
+    border-bottom: 1px solid var(--line); display: flex; align-items: center; padding: 0 18px 0 20px; }
+  .lights { display: flex; gap: 9px; }
+  .lights i { width: 13px; height: 13px; border-radius: 50%; display: block; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.14); }
+  .titlebar .title { margin-left: 24px; font-size: 15px; font-weight: 600; letter-spacing: -.1px; display: flex; align-items: center; gap: 6px; }
+  .titlebar .title svg { color: var(--ink3); }
+  .titlebar .vdiv { width: 1px; height: 24px; background: var(--line); margin: 0 16px 0 20px; }
+  .titlebar .right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+  .saved { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink2); }
+  .saved i { width: 8px; height: 8px; border-radius: 50%; background: #14B885; display: block; }
+  .avatar { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, #FFB86B, #FF6A5C); box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--line); }
+  .export { height: 36px; padding: 0 16px 0 13px; border-radius: 10px; background: #2F7CF6; color: #fff; font-size: 14px; font-weight: 600;
+    display: flex; align-items: center; gap: 7px; box-shadow: 0 1px 2px rgba(31,98,209,.35), inset 0 1px 0 rgba(255,255,255,.25); }
+
+    .tools { display: flex; gap: 6px; }
+  .tool { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: var(--ink2); }
+  .tool.on { background: #E3EDFF; color: #1F62D1; }
+  .tools .div { width: 1px; height: 22px; background: var(--line); margin: 7px 8px; }
+  .center { position: absolute; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 16px; color: var(--ink2); }
+  .playbtn { width: 40px; height: 40px; border-radius: 50%; background: var(--ink); display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 5px rgba(22,26,35,.25); }
+  .tc { font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: .2px; color: var(--ink); margin-left: 8px; }
+  .tc span { color: var(--ink3); font-weight: 500; }
+  .zoom { display: flex; align-items: center; gap: 10px; color: var(--ink2); margin-right: 14px; }
+  .slider { width: 130px; height: 5px; border-radius: 3px; background: #DDE1E8; position: relative; }
+  .slider::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 58%; border-radius: 3px; background: #2F7CF6; }
+  .slider::after { content: ""; position: absolute; left: 58%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(22,26,35,.3), 0 0 0 .5px rgba(22,26,35,.12); }
+
+  /* ---- ruler ---- */
+  .ruler { position: absolute; left: 0; top: 97px; width: var(--W, 1728px); height: 38px; }
+  .ruler .tick { position: absolute; bottom: 0; width: 2px; margin-left: -1px; background: #C6CCD7; border-radius: 1px; }
+  .ruler .tick.major { height: 14px; background: #A7AFBD; }
+  .ruler .tick.minor { height: 7px; }
+  .ruler .lab { position: absolute; top: 7px; font-size: 12.5px; font-weight: 500; color: var(--ink3); font-variant-numeric: tabular-nums; transform: translateX(8px); }
+
+  /* ---- tracks ---- */
+  .tracks { position: absolute; left: 0; top: 135px; width: var(--W, 1728px); height: 958px; }
+  .head { position: absolute; left: 0; width: 84px; display: flex; align-items: center; justify-content: center; }
+  .chip { width: 46px; height: 46px; border-radius: 14px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .lane { position: absolute; left: 84px; right: 0; background: var(--lane); border-radius: 18px 0 0 18px; overflow: hidden; }
+  .clip { position: absolute; top: 8px; bottom: 8px; border-radius: 14px; overflow: hidden;
+    box-shadow: 0 2px 5px rgba(22,26,35,.10), inset 0 0 0 1px rgba(255,255,255,.14); }
+  .clip .lbl { position: absolute; left: 0; right: 0; top: 0; height: 32px; padding: 0 12px; display: flex; align-items: center; gap: 7px;
+    font-size: 13.5px; font-weight: 600; color: #fff; white-space: nowrap; letter-spacing: -.05px; }
+  .clip .lbl small { font-size: 12px; font-weight: 500; opacity: .72; }
+  .strip { position: absolute; left: 6px; right: 6px; top: 32px; bottom: 6px; display: flex; gap: 3px; overflow: hidden; border-radius: 9px; }
+  .strip svg { height: 100%; flex: none; }
+  .wave { position: absolute; left: 14px; right: 14px; top: 32px; bottom: 10px; display: flex; align-items: center; gap: 5px; overflow: hidden; }
+  .wave i { display: block; flex: none; width: 6px; border-radius: 3px; background: rgba(255,255,255,.93); }
+  .wave.music { gap: 3px; }
+  .wave.music i { width: 3px; border-radius: 2px; background: rgba(255,255,255,.9); }
+  .titlebody { position: absolute; left: 14px; right: 14px; top: 38px; bottom: 14px; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+  .titlebody i { display: block; height: 16px; border-radius: 8px; background: rgba(255,255,255,.92); }
+  .clip.solid { background-image: linear-gradient(180deg, rgba(255,255,255,.17), rgba(255,255,255,0) 60%); }
+  .clip.solid .lbl { height: var(--lh, 40px); font-size: var(--fs, 15px); padding: 0 16px; }
+  .wave.inset { left: 30px; right: 30px; top: var(--lh, 40px); bottom: 12px; }
+  .ends i { position: absolute; top: 50%; width: 5px; height: 36px; margin-top: -12px; border-radius: 3px; background: rgba(255,255,255,.5); }
+  .ends i:first-child { left: 11px; } .ends i:last-child { right: 11px; }
+  .pillbody { position: absolute; inset: 0; display: flex; align-items: center; gap: 10px; padding: 0 18px; }
+  .pillbody i { display: block; height: 16px; width: 52%; border-radius: 8px; }
+  .clip.sel { overflow: visible; box-shadow: 0 0 0 3px #fff, 0 0 0 6.5px var(--ink), 0 8px 18px rgba(22,26,35,.28); z-index: 3; }
+  .clip.sel .inner { position: absolute; inset: 0; border-radius: 14px; overflow: hidden; }
+  .grip { position: absolute; top: 50%; width: 7px; height: 46px; margin-top: -23px; border-radius: 4px; background: #fff; box-shadow: 0 1px 3px rgba(22,26,35,.35); z-index: 4; }
+
+  /* ---- block export (?v=bg): nothing but the blocks, on a transparent page ---- */
+  html.export, body.export { background: transparent; width: 2300px; height: 900px; }
+  body.export .menubar, body.export .titlebar, body.export .ruler, body.export .bottom, body.export .playhead, body.export .head { display: none; }
+  body.export .tracks { top: 0; width: 2300px; height: 900px; }
+  body.export .lane { background: transparent; overflow: visible; border-radius: 0; }
+  body.export .clip { box-shadow: none; }
+
+  /* ---- playhead ---- */
+  .playhead { position: absolute; top: 101px; bottom: 28px; width: 6px; margin-left: -3px; background: var(--play); border-radius: 3px;
+    box-shadow: 0 0 0 1.5px rgba(255,255,255,.9); z-index: 10; }
+  .playhead::before { content: ""; position: absolute; left: 50%; top: -3px; width: 26px; height: 30px; margin-left: -13px; background: var(--play);
+    border-radius: 8px 8px 13px 13px; box-shadow: 0 0 0 1.5px rgba(255,255,255,.9), 0 2px 5px rgba(160,40,10,.35); }
+
+  /* ---- bottom strip ---- */
+  .bottom { position: absolute; left: 0; bottom: 0; width: var(--W, 1728px); height: 24px; }
+  .bottom .add { position: absolute; left: 0; width: 84px; top: 2px; color: var(--ink3); display: flex; justify-content: center; }
+  .bottom .bar { position: absolute; left: 92px; right: 16px; top: 5px; height: 10px; border-radius: 5px; background: #E2E5EB; }
+  .bottom .bar i { position: absolute; left: 12%; width: 31%; top: 0; bottom: 0; border-radius: 5px; background: #C3C9D4; display: block; }
+  /* ---- dark theme (?theme=dark), for video 15 Pic 2 ("Don't waste your time."): the same editor at night ---- */
+  html.dark { --bg: #0E1014; --panel: #15181E; --line: #252932; --lane: #1B1F26; --ink: #E9ECF2; --ink2: #A0A8B7; --ink3: #687183; }
+  html.dark .menubar { background: #0A0B0E; color: #C9CED8; }
+  html.dark .menubar svg { filter: invert(.86); }
+  html.dark .tool.on { background: #1C2A45; color: #79A6FF; }
+  html.dark .slider { background: #2A2F39; }
+  html.dark .playbtn { background: #2F7CF6; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+  html.dark .avatar { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--line); }
+  html.dark .export { box-shadow: 0 1px 2px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.2); }
+  html.dark .ruler .tick { background: #343A45; }
+  html.dark .ruler .tick.major { background: #4E5664; }
+  html.dark .chip { background: #20242C !important; }
+  html.dark .chip svg { filter: brightness(2.3) saturate(1.15); }
+  html.dark .clip { box-shadow: 0 2px 6px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.12); }
+  html.dark .clip.sel { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6.5px var(--ink), 0 8px 18px rgba(0,0,0,.5); }
+  html.dark .playhead, html.dark .playhead::before { box-shadow: 0 0 0 1.5px rgba(14,16,20,.9); }
+  html.dark .bottom .bar { background: #22262E; } html.dark .bottom .bar i { background: #353B46; }
+
+  /* ---- the Claude logo built into the editor (?logo=clip | panel | light), for the video 15 "it's easy" thumbnail ----
+     Artem, 2026-11-25: change the logo so it does not look pasted on top of the editor. One orange for the logo and
+     the playhead: the 3D icon's he picked (232,106,61). */
+  :root { --claude: #E86A3D; --claude-hi: #F7915F; --claude-lo: #CF5126; }
+  html.logo .playhead, html.logo .playhead::before { background: var(--claude); }
+  .spark { display: block; width: 100%; height: 100%; }
+  /* clip: the app icon becomes a clip on a tall video track (white spark on an orange clip, selected, with grips) */
+  .clip.claude { background: linear-gradient(180deg, var(--claude-hi), var(--claude) 48%, var(--claude-lo)) !important; }
+  .clip.claude .lbl { height: 58px; font-size: 22px; padding: 0 22px; gap: 11px; letter-spacing: .1px; }
+  .clip.claude .lbl .mini { width: 24px; height: 24px; fill: #fff; flex: none; }
+  .clip.claude .mark { position: absolute; left: 50%; top: calc(50% + 14px); width: var(--sz); height: var(--sz); transform: translate(-50%, -50%);
+    filter: drop-shadow(0 10px 22px rgba(110, 28, 0, .38)); }
+  .clip.claude .ends i { height: 70px; margin-top: -35px; width: 7px; background: rgba(255,255,255,.55); }
+  /* panel: Claude's own prompt window inside the editor, the timeline dimmed behind it */
+  .claudebox { position: absolute; left: 0; right: 0; top: 97px; bottom: 24px; z-index: 20; display: flex; align-items: center; justify-content: center;
+    background: rgba(8, 9, 12, var(--dim, .38)); backdrop-filter: blur(var(--blur, 0px)); }
+  .claudebox .panel { position: relative; width: 1120px; height: 640px; border-radius: 34px; display: flex; align-items: center; gap: 58px; padding: 0 78px;
+    background: linear-gradient(180deg, #1A1D24, #14171C); box-shadow: 0 0 0 1.5px rgba(255,255,255,.07), inset 0 1.5px 0 rgba(255,255,255,.05), 0 44px 100px rgba(0,0,0,.7); }
+  .claudebox .panel > .spark { width: 430px; height: 430px; flex: none; fill: var(--claude); }
+  .claudebox h1 { margin: 0; font-family: "New York", ui-serif, Georgia, serif; font-weight: 500; font-size: 104px; line-height: 1; letter-spacing: -1.5px; color: #F3EFE7; }
+  .claudebox p { margin: 16px 0 40px; font-size: 27px; color: var(--ink2); font-weight: 500; }
+  .claudebox .ask { width: 470px; height: 92px; border-radius: 24px; background: #0D0F13; box-shadow: inset 0 0 0 1.5px #2C313B;
+    display: flex; align-items: center; padding: 0 16px 0 28px; font-size: 25px; color: var(--ink); font-weight: 500; }
+  .claudebox .ask .send { margin-left: auto; width: 60px; height: 60px; border-radius: 17px; background: var(--claude); display: flex; align-items: center; justify-content: center; flex: none; }
+  /* light: the spark glows inside the timeline, under frosted clips, and its light spills over them */
+  .lanebg { position: absolute; left: 84px; right: 0; background: var(--lane); border-radius: 18px 0 0 18px; }
+  html.logo-light .lane { background: transparent; z-index: 2; overflow: visible; }
+  html.logo-light .clip.frost { backdrop-filter: blur(var(--frost, 16px)) saturate(1.25); }
+  .glowmark { position: absolute; z-index: 1; fill: var(--claude); }
+  .glowmark.core { fill: url(#sparkhot); filter: drop-shadow(0 0 18px rgba(232,106,61,.9)) drop-shadow(0 0 60px rgba(232,106,61,.55)); }
+  .glowmark.bloom { z-index: 5; mix-blend-mode: screen; opacity: var(--bloom, .45); filter: blur(46px); pointer-events: none; }
+  /* tile: the spark on its own background in a clearing of the timeline (orange app icon, dark tile with a lit rim,
+     cream disc), glowing onto the clips around it */
+  .tilemark { position: absolute; z-index: 6; display: flex; align-items: center; justify-content: center; }
+  .tilemark .spark { width: 68%; height: 68%; }
+  .tilemark.orange { border-radius: 23%; background: linear-gradient(180deg, #F89A68, #E86A3D 52%, #CC4E22);
+    box-shadow: inset 0 3px 0 rgba(255,255,255,.28), inset 0 -4px 10px rgba(120,30,0,.25), 0 0 70px rgba(232,106,61,.75), 0 0 180px rgba(232,106,61,.45); }
+  .tilemark.orange .spark { fill: url(#sparkwhite); filter: drop-shadow(0 8px 16px rgba(110,28,0,.35)); }
+  .tilemark.dark { border-radius: 23%; background: linear-gradient(180deg, #20232B, #111317);
+    box-shadow: inset 0 0 0 3px rgba(248,149,95,.95), inset 0 0 40px rgba(232,106,61,.28), 0 0 34px rgba(232,106,61,.75), 0 0 140px rgba(232,106,61,.4); }
+  .tilemark.dark .spark { fill: url(#sparkhot); filter: drop-shadow(0 0 16px rgba(232,106,61,.9)) drop-shadow(0 0 44px rgba(232,106,61,.5)); }
+  .tilemark.cream { border-radius: 50%; background: radial-gradient(circle at 50% 38%, #FFFBF4, #F2EADC 70%, #E6DBC8);
+    box-shadow: inset 0 -6px 14px rgba(140,100,60,.18), 0 0 60px rgba(255,214,170,.55), 0 0 170px rgba(232,106,61,.4); }
+  .tilemark.cream .spark { width: 64%; height: 64%; fill: var(--claude); }
+  /* C4 (Artem: "a version with C3 colors, but a squared claude logo"): C3's cream and orange on C1's rounded square */
+  .tilemark.creamsq { border-radius: 23%; background: radial-gradient(circle at 50% 30%, #FFFBF4, #F2EADC 72%, #E6DBC8);
+    box-shadow: inset 0 3px 0 rgba(255,255,255,.6), inset 0 -6px 14px rgba(140,100,60,.18), 0 0 60px rgba(255,214,170,.55), 0 0 170px rgba(232,106,61,.4); }
+  .tilemark.creamsq .spark { fill: var(--claude); }
+  .tilebloom { position: absolute; z-index: 7; mix-blend-mode: screen; pointer-events: none; filter: blur(60px); opacity: var(--bloom, .3); }
+  .tilebloom.orange, .tilebloom.dark { background: #E86A3D; border-radius: 23%; }
+  .tilebloom.cream { background: #FFB98A; border-radius: 50%; }
+  .tilebloom.creamsq { background: #FFB98A; border-radius: 23%; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <symbol id="spark" viewBox="0 0 360 360"><path d="M94.38 1.88 L83.50 17.25 L84.25 25.38 L87.12 36.25 L97.88 53.50 L118.88 89.88 L138.25 126.88 L140.88 130.75 L140.88 132.12 L138.25 133.75 L53.88 69.12 L50.25 68.25 L37.12 67.62 L27.88 78.12 L29.88 93.00 L35.75 100.75 L45.38 107.00 L66.75 122.75 L139.50 170.88 L143.00 174.12 L142.75 176.12 L141.62 176.88 L137.12 176.88 L98.62 172.25 L40.00 168.88 L8.50 166.25 L1.25 170.62 L0.00 173.00 L0.00 176.88 L0.75 177.25 L7.25 186.75 L15.88 188.88 L87.12 192.62 L140.25 194.12 L141.75 194.75 L142.38 196.88 L141.62 199.38 L139.88 200.75 L72.62 238.12 L43.50 258.12 L38.50 263.12 L38.12 273.88 L45.12 280.62 L61.50 278.62 L156.12 217.00 L157.50 216.62 L158.12 217.25 L157.88 219.12 L142.12 237.38 L121.88 264.25 L86.25 309.62 L81.12 317.00 L80.50 318.50 L79.62 327.50 L89.12 332.75 L91.00 333.00 L96.38 330.75 L122.62 303.00 L176.50 229.25 L178.38 229.12 L178.88 230.75 L176.25 239.62 L171.88 269.25 L161.88 319.00 L156.75 341.12 L157.00 343.00 L161.25 352.12 L170.12 359.88 L171.75 359.88 L172.75 358.88 L181.25 355.62 L186.00 350.00 L196.50 241.62 L198.00 240.38 L198.88 240.75 L216.12 271.00 L237.00 302.25 L258.00 330.75 L267.38 332.88 L276.12 329.62 L276.88 328.88 L279.12 324.38 L277.62 308.62 L236.12 246.25 L235.62 243.75 L236.25 242.88 L237.88 243.12 L280.00 278.75 L311.38 302.62 L313.00 303.50 L317.50 303.88 L322.00 296.88 L320.00 288.12 L252.88 227.00 L235.75 210.12 L235.75 209.25 L236.62 208.62 L240.38 209.00 L340.38 232.75 L356.12 224.75 L358.62 222.75 L359.00 218.62 L359.88 216.38 L359.25 216.12 L353.38 207.50 L352.00 206.12 L340.12 199.25 L296.50 195.88 L269.88 195.88 L238.50 193.12 L237.50 192.38 L238.50 191.12 L286.75 180.00 L327.25 171.62 L352.25 165.50 L353.88 164.25 L358.38 153.00 L357.12 147.75 L355.12 146.25 L344.25 141.50 L293.50 150.12 L250.75 159.50 L248.50 159.38 L247.50 158.38 L248.00 156.38 L259.00 137.00 L278.12 111.38 L306.88 74.88 L311.88 57.00 L301.75 41.50 L300.50 40.25 L285.62 40.25 L277.75 46.25 L264.75 59.50 L254.12 71.75 L229.12 102.88 L213.25 123.75 L210.38 126.88 L207.75 127.12 L207.00 126.62 L212.12 97.75 L221.75 53.88 L226.62 19.62 L219.12 9.12 L210.75 5.62 L208.75 6.25 L199.88 12.25 L199.00 13.38 L193.62 26.62 L188.88 80.12 L185.25 110.00 L183.75 136.12 L183.12 137.00 L181.50 137.12 L180.25 135.00 L175.88 120.38 L145.88 62.75 L121.75 7.50 L115.38 2.00 L105.00 0.75 L103.88 0.00 L99.25 0.00 L98.50 0.75 Z"/></symbol>
+  <radialGradient id="sparkhot" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FFD9B5"/><stop offset=".3" stop-color="#F8955F"/><stop offset="1" stop-color="#E86A3D"/></radialGradient>
+  <linearGradient id="sparkwhite" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FBE9DF"/></linearGradient>
+</defs></svg>
+
+<!-- macOS menu bar; the middle is left empty for the notch -->
+<div class="menubar">
+  <div class="l"><span class="apple">&#xF8FF;</span><b>Editor</b><span>File</span><span>Edit</span><span>Clip</span><span>Timeline</span><span>View</span><span>Window</span><span>Help</span></div>
+  <div class="r">
+    <svg width="24" height="14" viewBox="0 0 24 14" fill="none" stroke="#20242D" stroke-width="1.3"><rect x=".7" y="1.7" width="19.6" height="10.6" rx="3.2"/><rect x="2.6" y="3.6" width="13" height="6.8" rx="1.6" fill="#20242D" stroke="none"/><path d="M22.4 5v4" stroke-width="1.8" stroke-linecap="round"/></svg>
+    <svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="#20242D" stroke-width="1.7" stroke-linecap="round"><path d="M1.5 5.2a11 11 0 0 1 15 0"/><path d="M4.3 8a7 7 0 0 1 9.4 0"/><circle cx="9" cy="11.2" r="1.2" fill="#20242D" stroke="none"/></svg>
+    <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="#20242D" stroke-width="1.7" stroke-linecap="round"><circle cx="6.3" cy="6.3" r="4.6"/><path d="M9.8 9.8l3.6 3.6"/></svg>
+    <svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="#20242D" stroke-width="1.4"><rect x=".8" y=".8" width="16.4" height="5" rx="2.5"/><rect x=".8" y="8.2" width="16.4" height="5" rx="2.5"/><circle cx="13.6" cy="3.3" r="1.5" fill="#20242D" stroke="none"/><circle cx="4.4" cy="10.7" r="1.5" fill="#20242D" stroke="none"/></svg>
+    <span>Thu 19 Nov&nbsp;&nbsp;16:20</span>
+  </div>
+</div>
+
+<div class="notch"></div>
+
+<div class="titlebar">
+  <div class="lights"><i style="background:#FF5F57"></i><i style="background:#FEBC2E"></i><i style="background:#28C840"></i></div>
+  <div class="title">V15 How To Edit<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5 7 9l3.5-3.5"/></svg></div>
+  <div class="vdiv"></div>
+  <div class="tools">
+    <div class="tool on"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M4.2 2.9 16 9.1l-5.1 1.5-1.9 5z"/></svg></div>
+    <div class="tool"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="5.2" cy="5.4" r="2.3"/><circle cx="5.2" cy="14.6" r="2.3"/><path d="M7.2 6.6 17 13.8M7.2 13.4 17 6.2"/></svg></div>
+    <div class="tool"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3.5v6a6 6 0 0 0 12 0v-6h-3.6v6a2.4 2.4 0 0 1-4.8 0v-6z"/><path d="M4 6.4h3.6M12.4 6.4H16"/></svg></div>
+    <div class="div"></div>
+    <div class="tool"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4 3 7.5 6.5 11"/><path d="M3.4 7.5h8.2a4.4 4.4 0 0 1 0 8.8H8"/></svg></div>
+    <div class="tool"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 4 17 7.5 13.5 11"/><path d="M16.6 7.5H8.4a4.4 4.4 0 0 0 0 8.8H12"/></svg></div>
+  </div>
+  <div class="center">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M15.5 4.2v11.6L7 10z"/><rect x="4.2" y="4.2" width="2.2" height="11.6" rx="1.1"/></svg>
+    <div class="playbtn"><svg width="16" height="16" viewBox="0 0 16 16" fill="#fff"><path d="M5 2.8v10.4L13.4 8z"/></svg></div>
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M4.5 4.2v11.6L13 10z"/><rect x="13.6" y="4.2" width="2.2" height="11.6" rx="1.1"/></svg>
+    <div class="tc">00:50:28 <span>&nbsp;/&nbsp; 12:08:00</span></div>
+  </div>
+  <div class="right">
+    <div class="zoom">
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9h10"/></svg>
+    <div class="slider"></div>
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9h10M9 4v10"/></svg>
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="margin-left:8px"><path d="M3.5 5v10M16.5 5v10M6.5 10h7M8.6 7.6 6.2 10l2.4 2.4M11.4 7.6l2.4 2.4-2.4 2.4"/></svg>
+  </div>
+    <div class="avatar"></div>
+    <div class="export"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10.5V2.5M4.8 5.4 8 2.2l3.2 3.2M2.8 10.2v2.3a1.2 1.2 0 0 0 1.2 1.2h8a1.2 1.2 0 0 0 1.2-1.2v-2.3"/></svg>Export</div>
+  </div>
+</div>
+
+<div class="ruler" id="ruler"></div>
+<div class="tracks" id="tracks"></div>
+<div class="playhead" id="playhead"></div>
+
+<div class="bottom">
+  <div class="add"><svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 2v10M2 7h10"/></svg></div>
+  <div class="bar"><i></i></div>
+</div>
+
+<script>
+/* ============================== what to change ============================== */
+let T0 = 92;                    // x where the visible timeline starts (right of the track icons)
+const PX_PER_SEC = 32, START_SEC = 25;
+const PLAYHEAD = { x: 830 };     // measured from T0
+
+const C = {                     // base, dark, mid, light
+  violet: ['#7A5AF8', '#4F31C9', '#9B85FF', '#DAD1FF'],
+  blue:   ['#2F7CF6', '#1553C4', '#5F9CFF', '#C3D8FF'],
+  green:  ['#12B581', '#0A8C63', '#3FD0A2', '#C9F2E3'],
+  pink:   ['#FF5C7C', '#D93258', '#FF8AA1', '#FFD3DC'],
+  amber:  ['#FFAA1A', '#D98600', '#FFC45C', '#FFE9BF'],
+  sky:    ['#2F7CF6', '#1553C4', '#8DB8FF', '#CFE0FF'],
+  navy:   ['#1C3F94', '#11286A', '#2F5BC2', '#C3D8FF'],
+  orange: ['#E65424', '#B33A12', '#FF7A45', '#FFD5C4'],   // the one orange of video 15 (230,84,36)
+  // Pic 3 ("AI Edits Suck"): our track colours with the colour taken out, one grey per track, and the headline's red
+  greyO:  ['#B7BCC5', '#8E949E', '#C9CDD4', '#E4E6EA'],   // overlays (was violet/amber)
+  greyV:  ['#9DA4AF', '#767D88', '#B3B9C2', '#DCDFE4'],   // video (was blue)
+  greyA:  ['#A9AFB9', '#808792', '#BEC3CB', '#E0E3E7'],   // voice (was green)
+  greyM:  ['#B2B7C0', '#8A909A', '#C5C9D0', '#E2E4E8'],   // music (was pink)
+  red:    ['#E22020', '#A51212', '#FF5A5A', '#FFD3D3'],   // the underline's red, 226,32,32
+};
+
+/* Three looks. Pick one with ?v=a, ?v=b or ?v=c on the page address (a is the default). */
+const VARIANTS = {
+  // A: four tracks, four colours, abstract footage and waveforms
+  a: [
+    { color: 'violet', h: 180, icon: 'layers', clips: [
+        { x: 130,  w: 390, kind: 'film', label: 'Screen recording', scene: 'screen' },
+        { x: 566,  w: 194, kind: 'title', label: 'Title', color: 'amber' },
+        { x: 964,  w: 476, kind: 'film', label: 'Side by side', scene: 'split' },
+        { x: 1500, w: 220, kind: 'title', label: 'Title', color: 'amber' } ]},
+    { color: 'blue', h: 320, icon: 'film', clips: [
+        { x: 0,    w: 300, kind: 'film', label: 'Hook', scene: 'person' },
+        { x: 306,  w: 396, kind: 'film', label: 'Setup', scene: 'shapes' },
+        { x: 708,  w: 250, kind: 'film', label: 'Test', scene: 'person', sel: true },
+        { x: 964,  w: 420, kind: 'film', label: 'Opus result', scene: 'hills' },
+        { x: 1390, w: 330, kind: 'film', label: 'Fable result', scene: 'ring' } ]},
+    { color: 'green', h: 230, icon: 'mic', clips: [
+        { x: 0,    w: 300, kind: 'voice', label: 'Voice' },
+        { x: 306,  w: 396, kind: 'voice', label: 'Voice' },
+        { x: 708,  w: 192, kind: 'voice', label: 'Voice' },
+        { x: 964,  w: 420, kind: 'voice', label: 'Voice' },
+        { x: 1390, w: 330, kind: 'voice', label: 'Voice' } ]},
+    { color: 'pink', h: 168, icon: 'note', clips: [
+        { x: 0, w: 1800, kind: 'music', label: 'Music' } ]},
+  ],
+  // B: three tracks in one blue family, very large clips
+  b: [
+    { color: 'sky', h: 124, icon: 'text', clips: [
+        { x: 40,   w: 250, kind: 'pill' }, { x: 300,  w: 180, kind: 'pill' }, { x: 520, w: 300, kind: 'pill' },
+        { x: 870,  w: 210, kind: 'pill' }, { x: 1090, w: 330, kind: 'pill' }, { x: 1470, w: 260, kind: 'pill' } ]},
+    { color: 'blue', h: 476, icon: 'film', clips: [
+        { x: 0,    w: 420, kind: 'film', label: 'Hook', scene: 'person' },
+        { x: 426,  w: 400, kind: 'film', label: 'Test', scene: 'shapes', sel: true },
+        { x: 832,  w: 520, kind: 'film', label: 'Opus result', scene: 'hills' },
+        { x: 1358, w: 400, kind: 'film', label: 'Fable result', scene: 'ring' } ]},
+    { color: 'navy', h: 312, icon: 'mic', clips: [
+        { x: 0,    w: 420, kind: 'voice', label: 'Voice' },
+        { x: 426,  w: 400, kind: 'voice', label: 'Voice' },
+        { x: 832,  w: 520, kind: 'voice', label: 'Voice' },
+        { x: 1358, w: 400, kind: 'voice', label: 'Voice' } ]},
+  ],
+  // C: five tracks of plain colour blocks, nothing inside them
+  c: [
+    { color: 'violet', h: 150, icon: 'layers', clips: [
+        { x: 90,   w: 350, kind: 'solid', label: 'Overlay' }, { x: 720, w: 300, kind: 'solid', label: 'Overlay' }, { x: 1330, w: 400, kind: 'solid', label: 'Overlay' } ]},
+    { color: 'blue', h: 234, icon: 'film', clips: [
+        { x: 0,    w: 330, kind: 'solid', label: 'Hook' }, { x: 336, w: 304, kind: 'solid', label: 'Level 1' },
+        { x: 646,  w: 334, kind: 'solid', label: 'Level 2', sel: true }, { x: 986, w: 314, kind: 'solid', label: 'Level 3' },
+        { x: 1306, w: 420, kind: 'solid', label: 'Outro' } ]},
+    { color: 'amber', h: 150, icon: 'text', clips: [
+        { x: 210,  w: 350, kind: 'solid', label: 'Title' }, { x: 860, w: 330, kind: 'solid', label: 'Title' }, { x: 1250, w: 260, kind: 'solid', label: 'Title' } ]},
+    { color: 'green', h: 200, icon: 'mic', clips: [
+        { x: 0,    w: 640, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 646, w: 334, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 986, w: 740, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+    { color: 'pink', h: 140, icon: 'note', clips: [
+        { x: 0, w: 1800, kind: 'solid', label: 'Music', wave: 'music' } ]},
+  ],
+  // BG: the same blocks laid out for a 1920 x 1080 thumbnail background (x and widths are thumbnail pixels).
+  // Not a screen: python3 engine/export_blocks.py renders every block of this layout as its own transparent PNG.
+  bg: [
+    { color: 'violet', y: 236, h: 106, lh: 30, icon: 'layers', spare: true, clips: [
+        { x: 150,  w: 330, kind: 'solid', label: 'Overlay' }, { x: 610, w: 290, kind: 'solid', label: 'Overlay' },
+        { x: 1150, w: 350, kind: 'solid', label: 'Overlay' }, { x: 1690, w: 310, kind: 'solid', label: 'Overlay' } ]},
+    { color: 'blue', y: 338, h: 176, lh: 34, icon: 'film', clips: [
+        { x: -150, w: 346, kind: 'solid', label: 'Hook' }, { x: 204, w: 362, kind: 'solid', label: 'Setup' },
+        { x: 574,  w: 338, kind: 'solid', label: 'Test' }, { x: 920, w: 452, kind: 'solid', label: 'Opus result' },
+        { x: 1380, w: 260, kind: 'solid', label: 'Fable result' }, { x: 1648, w: 352, kind: 'solid', label: 'Verdict' } ]},
+    { color: 'green', y: 510, h: 156, lh: 30, icon: 'mic', clips: [
+        { x: -150, w: 400, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 258, w: 282, kind: 'solid', label: 'Voice', wave: 'voice' },
+        { x: 548,  w: 462, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1018, w: 386, kind: 'solid', label: 'Voice', wave: 'voice' },
+        { x: 1412, w: 250, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1670, w: 330, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+    { color: 'pink', y: 662, h: 136, lh: 30, icon: 'note', clips: [
+        { x: -150, w: 1118, kind: 'solid', label: 'Music', wave: 'music' }, { x: 976, w: 1024, kind: 'solid', label: 'Music', wave: 'music' } ]},
+    // spare blocks (this row and the violet one): exported and added to the Photoshop file hidden, for placing by hand
+    { color: 'amber', y: 842, h: 106, lh: 30, icon: 'text', spare: true, clips: [
+        { x: 60,   w: 220, kind: 'solid', label: 'Title' }, { x: 330, w: 370, kind: 'solid', label: 'Title' },
+        { x: 1230, w: 330, kind: 'solid', label: 'Title' } ]},
+  ],
+  // bgA: blocks that hug the tiles, the head and the banner (Artem's sketch). Tiles sit at x 80-560 and 1360-1840,
+  // y 64-544; the banner starts at y 812. Three short rows between the tiles, one row under them.
+  bgA: [
+    { color: 'violet', y: 34,  h: 108, lh: 30, icon: 'layers', clips: [
+        { x: 600,  w: 92,  kind: 'solid', label: 'Overlay' }, { x: 708, w: 612, kind: 'solid', label: 'Overlay' } ]},
+    { color: 'blue',   y: 178, h: 168, lh: 34, icon: 'film', clips: [
+        { x: 600,  w: 628, kind: 'solid', label: 'Test' }, { x: 1244, w: 76, kind: 'solid', label: 'Cut' } ]},
+    { color: 'green',  y: 382, h: 178, lh: 30, icon: 'mic', clips: [
+        { x: 600,  w: 340, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 956, w: 364, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+    { color: 'pink',   y: 632, h: 172, lh: 30, icon: 'note', clips: [
+        { x: 40,   w: 528, kind: 'solid', label: 'Music', wave: 'music' }, { x: 1352, w: 528, kind: 'solid', label: 'Music', wave: 'music' } ]},
+  ],
+  // bgB: five full-width rows that pass behind the tiles and the head, stacked tightly (12 px between rows, 8 px cuts
+  // between blocks) like a real timeline. Block height is h - 16.
+  bgB: [
+    { color: 'violet', y: 94,  h: 126, lh: 30, icon: 'layers', clips: [
+        { x: -150, w: 480, kind: 'solid', label: 'Overlay' }, { x: 338, w: 382, kind: 'solid', label: 'Overlay' },
+        { x: 728,  w: 440, kind: 'solid', label: 'Overlay' }, { x: 1176, w: 384, kind: 'solid', label: 'Overlay' },
+        { x: 1568, w: 432, kind: 'solid', label: 'Overlay' } ]},
+    { color: 'amber',  y: 216, h: 126, lh: 30, icon: 'text', clips: [
+        { x: -150, w: 270, kind: 'solid', label: 'Title' }, { x: 128, w: 562, kind: 'solid', label: 'Title' },
+        { x: 698,  w: 524, kind: 'solid', label: 'Title' }, { x: 1230, w: 370, kind: 'solid', label: 'Title' },
+        { x: 1608, w: 392, kind: 'solid', label: 'Title' } ]},
+    { color: 'blue',   y: 338, h: 176, lh: 34, icon: 'film', clips: [
+        { x: -150, w: 346, kind: 'solid', label: 'Hook' }, { x: 204, w: 362, kind: 'solid', label: 'Setup' },
+        { x: 574,  w: 338, kind: 'solid', label: 'Test' }, { x: 920, w: 452, kind: 'solid', label: 'Opus result' },
+        { x: 1380, w: 260, kind: 'solid', label: 'Fable result' }, { x: 1648, w: 352, kind: 'solid', label: 'Verdict' } ]},
+    { color: 'green',  y: 510, h: 156, lh: 30, icon: 'mic', clips: [
+        { x: -150, w: 400, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 258, w: 282, kind: 'solid', label: 'Voice', wave: 'voice' },
+        { x: 548,  w: 462, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1018, w: 386, kind: 'solid', label: 'Voice', wave: 'voice' },
+        { x: 1412, w: 250, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1670, w: 330, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+    { color: 'pink',   y: 662, h: 138, lh: 30, icon: 'note', clips: [
+        { x: -150, w: 1118, kind: 'solid', label: 'Music', wave: 'music' }, { x: 976, w: 1024, kind: 'solid', label: 'Music', wave: 'music' } ]},
+  ],
+  // ---- video 14, concept 1 (light theme): the timeline is the background right of Artem. x, y, widths in thumbnail pixels.
+  // Rows run from behind him (x -150) to past the right edge; block height is h - 16.
+  // bgC1A: four compact rows, like the concept image
+  bgC1A: [
+    { color: 'violet', y: 380, h: 70,  lh: 22, icon: 'layers', clips: [
+        { x: -150, w: 420, kind: 'solid', label: 'Overlay' }, { x: 700, w: 210, kind: 'solid', label: 'Overlay' },
+        { x: 1010, w: 330, kind: 'solid', label: 'Overlay' }, { x: 1500, w: 260, kind: 'solid', label: 'Overlay' },
+        { x: 1830, w: 200, kind: 'solid', label: 'Overlay' } ]},
+    { color: 'blue',   y: 446, h: 104, lh: 26, icon: 'film', clips: [
+        { x: -150, w: 500, kind: 'solid', label: 'Hook' }, { x: 358, w: 330, kind: 'solid', label: 'Setup' },
+        { x: 696,  w: 290, kind: 'solid', label: 'Step 1' }, { x: 994, w: 380, kind: 'solid', label: 'Step 2' },
+        { x: 1382, w: 300, kind: 'solid', label: 'Step 3' }, { x: 1690, w: 320, kind: 'solid', label: 'Result' } ]},
+    { color: 'green',  y: 546, h: 96,  lh: 24, icon: 'mic', clips: [
+        { x: -150, w: 838, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 696, w: 290, kind: 'solid', label: 'Voice', wave: 'voice' },
+        { x: 994,  w: 560, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1562, w: 448, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+    { color: 'pink',   y: 638, h: 84,  lh: 22, icon: 'note', clips: [
+        { x: -150, w: 1250, kind: 'solid', label: 'Music', wave: 'music' }, { x: 1108, w: 902, kind: 'solid', label: 'Music', wave: 'music' } ]},
+  ],
+  // bgC1B: two big rows, the simplest
+  bgC1B: [
+    { color: 'blue',   y: 384, h: 166, lh: 34, icon: 'film', clips: [
+        { x: -150, w: 560, kind: 'solid', label: 'Hook' }, { x: 418, w: 470, kind: 'solid', label: 'Setup' },
+        { x: 896,  w: 520, kind: 'solid', label: 'Edit' }, { x: 1424, w: 360, kind: 'solid', label: 'Captions' },
+        { x: 1792, w: 300, kind: 'solid', label: 'Export' } ]},
+    { color: 'green',  y: 546, h: 166, lh: 30, icon: 'mic', clips: [
+        { x: -150, w: 1038, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 896, w: 520, kind: 'solid', label: 'Voice', wave: 'voice' },
+        { x: 1424, w: 668, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+  ],
+  // bgC1C: five rows for the "whole editor" version (ruler at the very top, empty lanes above and below)
+  bgC1C: [
+    { color: 'violet', y: 372, h: 62,  lh: 20, icon: 'layers', clips: [
+        { x: -150, w: 380, kind: 'solid', label: 'Overlay' }, { x: 760, w: 250, kind: 'solid', label: 'Overlay' },
+        { x: 1240, w: 300, kind: 'solid', label: 'Overlay' }, { x: 1700, w: 320, kind: 'solid', label: 'Overlay' } ]},
+    { color: 'amber',  y: 430, h: 62,  lh: 20, icon: 'text', clips: [
+        { x: -150, w: 300, kind: 'solid', label: 'Title' }, { x: 640, w: 200, kind: 'solid', label: 'Title' },
+        { x: 1030, w: 190, kind: 'solid', label: 'Title' }, { x: 1560, w: 220, kind: 'solid', label: 'Title' } ]},
+    { color: 'blue',   y: 488, h: 96,  lh: 24, icon: 'film', clips: [
+        { x: -150, w: 500, kind: 'solid', label: 'Hook' }, { x: 358, w: 330, kind: 'solid', label: 'Setup' },
+        { x: 696,  w: 290, kind: 'solid', label: 'Step 1' }, { x: 994, w: 380, kind: 'solid', label: 'Step 2' },
+        { x: 1382, w: 300, kind: 'solid', label: 'Step 3' }, { x: 1690, w: 320, kind: 'solid', label: 'Result' } ]},
+    { color: 'green',  y: 580, h: 88,  lh: 22, icon: 'mic', clips: [
+        { x: -150, w: 838, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 696, w: 290, kind: 'solid', label: 'Voice', wave: 'voice' },
+        { x: 994,  w: 560, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1562, w: 448, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+    { color: 'pink',   y: 664, h: 76,  lh: 20, icon: 'note', clips: [
+        { x: -150, w: 1250, kind: 'solid', label: 'Music', wave: 'music' }, { x: 1108, w: 902, kind: 'solid', label: 'Music', wave: 'music' } ]},
+  ],
+  // bgC1D: five rows (Artem asked for one more row under the four; the band now ends at y 772).
+  // The violet, blue and green rows have a cut at x 726-734, where the playhead and his fingertip are.
+  bgC1D: [
+    { color: 'violet', y: 380, h: 70,  lh: 22, icon: 'layers', clips: [
+        { x: -150, w: 420, kind: 'solid', label: 'Overlay' }, { x: 734, w: 200, kind: 'solid', label: 'Overlay' },
+        { x: 1010, w: 330, kind: 'solid', label: 'Overlay' }, { x: 1500, w: 260, kind: 'solid', label: 'Overlay' },
+        { x: 1830, w: 200, kind: 'solid', label: 'Overlay' } ]},
+    { color: 'amber',  y: 446, h: 70,  lh: 22, icon: 'text', clips: [
+        { x: -150, w: 360, kind: 'solid', label: 'Title' }, { x: 790, w: 250, kind: 'solid', label: 'Title' },
+        { x: 1180, w: 200, kind: 'solid', label: 'Title' }, { x: 1560, w: 280, kind: 'solid', label: 'Title' } ]},
+    { color: 'blue',   y: 512, h: 104, lh: 26, icon: 'film', clips: [
+        { x: -150, w: 500, kind: 'solid', label: 'Hook' }, { x: 358, w: 368, kind: 'solid', label: 'Setup' },
+        { x: 734,  w: 252, kind: 'solid', label: 'Step 1' }, { x: 994, w: 380, kind: 'solid', label: 'Step 2' },
+        { x: 1382, w: 300, kind: 'solid', label: 'Step 3' }, { x: 1690, w: 320, kind: 'solid', label: 'Result' } ]},
+    { color: 'green',  y: 612, h: 96,  lh: 24, icon: 'mic', clips: [
+        { x: -150, w: 876, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 734, w: 252, kind: 'solid', label: 'Voice', wave: 'voice' },
+        { x: 994,  w: 560, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1562, w: 448, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+    { color: 'pink',   y: 704, h: 84,  lh: 22, icon: 'note', clips: [
+        { x: -150, w: 1250, kind: 'solid', label: 'Music', wave: 'music' }, { x: 1108, w: 902, kind: 'solid', label: 'Music', wave: 'music' } ]},
+  ],
+  // ---- video 15, Pic 4 ("BRUTAL REALITY", light theme): in place of the workflow nodes. Thumbnail pixels; block
+  // height is h - 16. Artem is on the left (face to x ~770), the headline bar ends at y 491, the devil icon is at
+  // x 1054-1542, y 499-1044.
+  // bgP4A: a band at mid height, from behind him to past the right edge (shows at the left edge, between his face
+  // and the icon, and right of the icon)
+  bgP4A: [
+    { color: 'violet', y: 536, h: 64,  lh: 20, icon: 'layers', clips: [
+        { x: -150, w: 330, kind: 'solid', label: 'Overlay' }, { x: 790, w: 190, kind: 'solid', label: 'Overlay' },
+        { x: 1120, w: 300, kind: 'solid', label: 'Overlay' }, { x: 1600, w: 200, kind: 'solid', label: 'Overlay' } ]},
+    { color: 'blue',   y: 596, h: 104, lh: 26, icon: 'film', clips: [
+        { x: -150, w: 460, kind: 'solid', label: 'Hook' }, { x: 318, w: 470, kind: 'solid', label: 'Setup' },
+        { x: 796,  w: 104, kind: 'solid', label: 'Cut' }, { x: 908, w: 380, kind: 'solid', label: 'Level 1' },
+        { x: 1296, w: 300, kind: 'solid', label: 'Level 2' }, { x: 1604, w: 420, kind: 'solid', label: 'Level 3' } ]},
+    { color: 'green',  y: 696, h: 96,  lh: 24, icon: 'mic', clips: [
+        { x: -150, w: 938, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 796, w: 104, kind: 'solid', label: 'Voice', wave: 'voice' },
+        { x: 908,  w: 640, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1556, w: 470, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+    { color: 'pink',   y: 788, h: 84,  lh: 22, icon: 'note', clips: [
+        { x: -150, w: 1250, kind: 'solid', label: 'Music', wave: 'music' }, { x: 1108, w: 920, kind: 'solid', label: 'Music', wave: 'music' } ]},
+  ],
+  // bgP4B: the lower right, the icon sitting on it; extended to the left edge on Artem's note ("extend B to the left so
+  // that it goes until the end of the screen on the left"), so the rows also run behind him
+  bgP4B: [
+    { color: 'violet', y: 604, h: 70,  lh: 22, icon: 'layers', clips: [
+        { x: -150, w: 420, kind: 'solid', label: 'Overlay' }, { x: 330, w: 300, kind: 'solid', label: 'Overlay' },
+        { x: 720,  w: 230, kind: 'solid', label: 'Overlay' }, { x: 1180, w: 260, kind: 'solid', label: 'Overlay' },
+        { x: 1620, w: 330, kind: 'solid', label: 'Overlay' } ]},
+    { color: 'amber',  y: 670, h: 70,  lh: 22, icon: 'text', clips: [
+        { x: -150, w: 300, kind: 'solid', label: 'Title' }, { x: 220, w: 360, kind: 'solid', label: 'Title' },
+        { x: 840,  w: 250, kind: 'solid', label: 'Title' }, { x: 1290, w: 200, kind: 'solid', label: 'Title' },
+        { x: 1560, w: 280, kind: 'solid', label: 'Title' } ]},
+    { color: 'blue',   y: 736, h: 112, lh: 26, icon: 'film', clips: [
+        { x: -150, w: 410, kind: 'solid', label: 'Hook' }, { x: 268, w: 424, kind: 'solid', label: 'Intro' },
+        { x: 700,  w: 290, kind: 'solid', label: 'Setup' }, { x: 998, w: 330, kind: 'solid', label: 'Level 1' },
+        { x: 1336, w: 300, kind: 'solid', label: 'Level 2' }, { x: 1644, w: 380, kind: 'solid', label: 'Level 3' } ]},
+    { color: 'green',  y: 844, h: 100, lh: 24, icon: 'mic', clips: [
+        { x: -150, w: 842, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 700, w: 628, kind: 'solid', label: 'Voice', wave: 'voice' },
+        { x: 1336, w: 300, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1644, w: 380, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+    { color: 'pink',   y: 940, h: 96,  lh: 22, icon: 'note', clips: [
+        { x: -150, w: 842, kind: 'solid', label: 'Music', wave: 'music' }, { x: 700, w: 1328, kind: 'solid', label: 'Music', wave: 'music' } ]},
+  ],
+  // bgP4C: a whole editor, five tall rows from top to bottom, behind everything
+  bgP4C: [
+    { color: 'violet', y: 40,  h: 150, lh: 30, icon: 'layers', clips: [
+        { x: -150, w: 520, kind: 'solid', label: 'Overlay' }, { x: 700, w: 300, kind: 'solid', label: 'Overlay' },
+        { x: 1160, w: 380, kind: 'solid', label: 'Overlay' }, { x: 1700, w: 330, kind: 'solid', label: 'Overlay' } ]},
+    { color: 'amber',  y: 186, h: 150, lh: 30, icon: 'text', clips: [
+        { x: -150, w: 420, kind: 'solid', label: 'Title' }, { x: 820, w: 360, kind: 'solid', label: 'Title' },
+        { x: 1420, w: 420, kind: 'solid', label: 'Title' } ]},
+    { color: 'blue',   y: 332, h: 250, lh: 34, icon: 'film', clips: [
+        { x: -150, w: 500, kind: 'solid', label: 'Hook' }, { x: 358, w: 430, kind: 'solid', label: 'Setup' },
+        { x: 796,  w: 330, kind: 'solid', label: 'Level 1' }, { x: 1134, w: 380, kind: 'solid', label: 'Level 2' },
+        { x: 1522, w: 500, kind: 'solid', label: 'Level 3' } ]},
+    { color: 'green',  y: 578, h: 230, lh: 30, icon: 'mic', clips: [
+        { x: -150, w: 938, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 796, w: 330, kind: 'solid', label: 'Voice', wave: 'voice' },
+        { x: 1134, w: 380, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1522, w: 500, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+    { color: 'pink',   y: 804, h: 250, lh: 30, icon: 'note', clips: [
+        { x: -150, w: 2180, kind: 'solid', label: 'Music', wave: 'music' } ]},
+  ],
+  // ---- video 15, Pic 2 ("Don't waste your time.", black background): version A's idea (a row of clips behind his head,
+  // handwritten labels, an orange clip and playhead) with B's look (our coloured clips). Thumbnail pixels; block height
+  // is h - 16. His head covers about x 650-1270 at these heights.
+  // bgP2D1: one row, the colours of B
+  bgP2D1: [
+    { color: 'violet', y: 330, h: 106, lh: 24, icon: 'layers', clips: [ { x: -40, w: 250, kind: 'solid', label: 'Intro' } ]},
+    { color: 'blue',   y: 330, h: 106, lh: 24, icon: 'film', clips: [ { x: 222, w: 190, kind: 'solid', label: 'Hook' }, { x: 978, w: 300, kind: 'solid', label: 'Level 2' } ]},
+    { color: 'green',  y: 330, h: 106, lh: 24, icon: 'mic', clips: [ { x: 424, w: 230, kind: 'solid', label: 'Setup' }, { x: 1774, w: 220, kind: 'solid', label: 'Outro' } ]},
+    { color: 'amber',  y: 330, h: 106, lh: 24, icon: 'text', clips: [ { x: 666, w: 300, kind: 'solid', label: 'Level 1' } ]},
+    { color: 'pink',   y: 330, h: 106, lh: 24, icon: 'note', clips: [ { x: 1290, w: 200, kind: 'solid', label: 'B-roll' } ]},
+    { color: 'orange', y: 330, h: 106, lh: 24, icon: 'text', clips: [ { x: 1502, w: 260, kind: 'solid', label: 'Captions' } ]},
+  ],
+  // bgP2D2: a video row (blue, the orange clip in it) over a voice row with its waveform
+  bgP2D2: [
+    { color: 'blue',   y: 318, h: 108, lh: 24, icon: 'film', clips: [
+        { x: -40, w: 250, kind: 'solid', label: 'Intro' }, { x: 222, w: 190, kind: 'solid', label: 'Hook' }, { x: 424, w: 230, kind: 'solid', label: 'Setup' },
+        { x: 666, w: 300, kind: 'solid', label: 'Level 1' }, { x: 978, w: 300, kind: 'solid', label: 'Level 2' }, { x: 1290, w: 200, kind: 'solid', label: 'B-roll' },
+        { x: 1774, w: 220, kind: 'solid', label: 'Outro' } ]},
+    { color: 'orange', y: 318, h: 108, lh: 24, icon: 'text', clips: [ { x: 1502, w: 260, kind: 'solid', label: 'Captions' } ]},
+    { color: 'green',  y: 420, h: 82,  lh: 20, icon: 'mic', clips: [
+        { x: -40, w: 700, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 672, w: 294, kind: 'solid', label: 'Voice', wave: 'voice' },
+        { x: 978, w: 512, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1502, w: 540, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+  ],
+  // bgP2D3: three rows like the editor: overlays, video (the orange clip in it), voice
+  bgP2D3: [
+    { color: 'violet', y: 262, h: 66,  lh: 18, icon: 'layers', clips: [
+        { x: -40, w: 220, kind: 'solid', label: 'Overlay' }, { x: 420, w: 200, kind: 'solid', label: 'Pop-up' },
+        { x: 1330, w: 150, kind: 'solid', label: 'Text' }, { x: 1700, w: 240, kind: 'solid', label: 'Zoom' } ]},
+    { color: 'blue',   y: 320, h: 100, lh: 22, icon: 'film', clips: [
+        { x: -40, w: 250, kind: 'solid', label: 'Intro' }, { x: 222, w: 190, kind: 'solid', label: 'Hook' }, { x: 424, w: 230, kind: 'solid', label: 'Setup' },
+        { x: 666, w: 300, kind: 'solid', label: 'Level 1' }, { x: 978, w: 300, kind: 'solid', label: 'Level 2' }, { x: 1290, w: 200, kind: 'solid', label: 'B-roll' },
+        { x: 1774, w: 220, kind: 'solid', label: 'Outro' } ]},
+    { color: 'orange', y: 320, h: 100, lh: 22, icon: 'text', clips: [ { x: 1502, w: 260, kind: 'solid', label: 'Captions' } ]},
+    { color: 'green',  y: 412, h: 78,  lh: 18, icon: 'mic', clips: [
+        { x: -40, w: 700, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 672, w: 294, kind: 'solid', label: 'Voice', wave: 'voice' },
+        { x: 978, w: 512, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1502, w: 540, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+  ],
+  // ---- video 15, Pic 5 ("How to Edit Videos With Claude (properly)", light theme): him centred, head about x 750-1170,
+  // his raised hand about x 150-450. bgP5B: a band behind his head and hand, y 296-690, full width.
+  bgP5B: [
+    { color: 'violet', y: 296, h: 66,  lh: 20, icon: 'layers', clips: [
+        { x: -150, w: 330, kind: 'solid', label: 'Overlay' }, { x: 520, w: 260, kind: 'solid', label: 'Overlay' },
+        { x: 1240, w: 300, kind: 'solid', label: 'Overlay' }, { x: 1700, w: 330, kind: 'solid', label: 'Overlay' } ]},
+    { color: 'blue',   y: 358, h: 112, lh: 26, icon: 'film', clips: [
+        { x: -150, w: 400, kind: 'solid', label: 'Hook' }, { x: 258, w: 330, kind: 'solid', label: 'Setup' },
+        { x: 596, w: 380, kind: 'solid', label: 'Level 1' }, { x: 984, w: 380, kind: 'solid', label: 'Level 2' },
+        { x: 1372, w: 300, kind: 'solid', label: 'Level 3' }, { x: 1680, w: 350, kind: 'solid', label: 'Outro' } ]},
+    { color: 'amber',  y: 466, h: 66,  lh: 20, icon: 'text', clips: [
+        { x: 40, w: 280, kind: 'solid', label: 'Title' }, { x: 700, w: 240, kind: 'solid', label: 'Title' },
+        { x: 1300, w: 260, kind: 'solid', label: 'Title' }, { x: 1720, w: 220, kind: 'solid', label: 'Title' } ]},
+    { color: 'green',  y: 528, h: 100, lh: 24, icon: 'mic', clips: [
+        { x: -150, w: 738, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 596, w: 380, kind: 'solid', label: 'Voice', wave: 'voice' },
+        { x: 984, w: 688, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1680, w: 350, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+    { color: 'pink',   y: 624, h: 82,  lh: 22, icon: 'note', clips: [
+        { x: -150, w: 1120, kind: 'solid', label: 'Music', wave: 'music' }, { x: 978, w: 1050, kind: 'solid', label: 'Music', wave: 'music' } ]},
+  ],
+  // bgP3: Pic 3 ("AI Edits Suck", 2026-11-20), the timeline that replaces the video frame in the card (x 70-1110,
+  // y 330-1020). Artem: "The majority of the timeline blocks are desaturated, and a few of them are highlighted ... in
+  // red", so the red ones read as the reason the edit sucks. Four tracks; the red clips are their own rows at the same
+  // heights so they export apart. "AI B-roll" ends at x 1004, just left of the red arrow's tip (1025, 615).
+  bgP3: [
+    { color: 'greyO', y: 412, h: 116, lh: 34, fs: 21, icon: 'layers', clips: [ { x: 106, w: 156, kind: 'solid', label: 'Title' }, { x: 640, w: 160, kind: 'solid', label: 'Lower third' }, { x: 880, w: 130, kind: 'solid', label: 'Text' } ]},
+    { color: 'red',   y: 412, h: 116, lh: 34, fs: 21, icon: 'layers', clips: [ { x: 300, w: 200, kind: 'solid', label: 'AI captions' } ]},
+    { color: 'greyV', y: 540, h: 160, lh: 38, fs: 23, icon: 'film', clips: [ { x: 106, w: 254, kind: 'solid', label: 'A-roll' }, { x: 368, w: 172, kind: 'solid', label: 'A-roll' }, { x: 688, w: 122, kind: 'solid', label: 'A-roll' } ]},
+    { color: 'red',   y: 540, h: 160, lh: 38, fs: 23, icon: 'film', clips: [ { x: 548, w: 132, kind: 'solid', label: 'AI zoom' }, { x: 818, w: 186, kind: 'solid', label: 'AI B-roll' } ]},
+    { color: 'greyA', y: 712, h: 136, lh: 34, fs: 21, icon: 'mic', clips: [ { x: 106, w: 294, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 408, w: 232, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 648, w: 426, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+    { color: 'red',   y: 860, h: 128, lh: 34, fs: 21, icon: 'note', clips: [ { x: 106, w: 224, kind: 'solid', label: 'AI music', wave: 'music' } ]},
+    { color: 'greyM', y: 860, h: 128, lh: 34, fs: 21, icon: 'note', clips: [ { x: 338, w: 736, kind: 'solid', label: 'Music', wave: 'music' } ]},
+  ],
+  // bgP5D: the band's tracks repeated over the whole screen, from under a ruler at the top to the bottom edge (Artem,
+  // 2026-11-19: "make the timeline take up the whole screen in the BG"). Clip positions are random (seed 15).
+  bgP5D: [
+    { color: 'violet', y: 46, h: 66, lh: 20, icon: 'layers', clips: [ { x: -124, w: 182, kind: 'solid', label: 'Overlay' }, { x: 236, w: 220, kind: 'solid', label: 'Overlay' }, { x: 738, w: 184, kind: 'solid', label: 'Overlay' }, { x: 1110, w: 217, kind: 'solid', label: 'Overlay' }, { x: 1675, w: 241, kind: 'solid', label: 'Overlay' } ]},
+    { color: 'blue', y: 108, h: 112, lh: 26, icon: 'film', clips: [ { x: -150, w: 346, kind: 'solid', label: 'Hook' }, { x: 204, w: 379, kind: 'solid', label: 'Setup' }, { x: 591, w: 441, kind: 'solid', label: 'Level 1' }, { x: 1040, w: 351, kind: 'solid', label: 'Level 2' }, { x: 1399, w: 331, kind: 'solid', label: 'Level 3' }, { x: 1738, w: 360, kind: 'solid', label: 'B-roll' } ]},
+    { color: 'amber', y: 216, h: 66, lh: 20, icon: 'text', clips: [ { x: -117, w: 268, kind: 'solid', label: 'Title' }, { x: 428, w: 232, kind: 'solid', label: 'Title' }, { x: 1001, w: 260, kind: 'solid', label: 'Title' }, { x: 1535, w: 258, kind: 'solid', label: 'Title' } ]},
+    { color: 'green', y: 278, h: 100, lh: 24, icon: 'mic', clips: [ { x: -150, w: 319, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 177, w: 407, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 592, w: 376, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 976, w: 367, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1351, w: 385, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1744, w: 280, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+    { color: 'pink', y: 374, h: 82, lh: 22, icon: 'note', clips: [ { x: -150, w: 1136, kind: 'solid', label: 'Music', wave: 'music' }, { x: 994, w: 1189, kind: 'solid', label: 'Music', wave: 'music' } ]},
+    { color: 'violet', y: 452, h: 66, lh: 20, icon: 'layers', clips: [ { x: -48, w: 272, kind: 'solid', label: 'Overlay' }, { x: 608, w: 325, kind: 'solid', label: 'Overlay' }, { x: 1254, w: 295, kind: 'solid', label: 'Overlay' }, { x: 1916, w: 196, kind: 'solid', label: 'Overlay' } ]},
+    { color: 'blue', y: 514, h: 112, lh: 26, icon: 'film', clips: [ { x: -150, w: 264, kind: 'solid', label: 'Hook' }, { x: 122, w: 310, kind: 'solid', label: 'Setup' }, { x: 440, w: 295, kind: 'solid', label: 'Level 1' }, { x: 743, w: 396, kind: 'solid', label: 'Level 2' }, { x: 1147, w: 304, kind: 'solid', label: 'Level 3' }, { x: 1459, w: 417, kind: 'solid', label: 'B-roll' }, { x: 1884, w: 460, kind: 'solid', label: 'Outro' } ]},
+    { color: 'amber', y: 622, h: 66, lh: 20, icon: 'text', clips: [ { x: -62, w: 184, kind: 'solid', label: 'Title' }, { x: 428, w: 315, kind: 'solid', label: 'Title' }, { x: 1156, w: 218, kind: 'solid', label: 'Title' }, { x: 1585, w: 209, kind: 'solid', label: 'Title' } ]},
+    { color: 'green', y: 684, h: 100, lh: 24, icon: 'mic', clips: [ { x: -150, w: 272, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 130, w: 278, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 416, w: 379, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 803, w: 445, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1256, w: 402, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1666, w: 335, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+    { color: 'pink', y: 780, h: 82, lh: 22, icon: 'note', clips: [ { x: -150, w: 1105, kind: 'solid', label: 'Music', wave: 'music' }, { x: 963, w: 1157, kind: 'solid', label: 'Music', wave: 'music' } ]},
+    { color: 'violet', y: 858, h: 66, lh: 20, icon: 'layers', clips: [ { x: -121, w: 225, kind: 'solid', label: 'Overlay' }, { x: 520, w: 270, kind: 'solid', label: 'Overlay' }, { x: 990, w: 240, kind: 'solid', label: 'Overlay' }, { x: 1548, w: 259, kind: 'solid', label: 'Overlay' } ]},
+    { color: 'blue', y: 920, h: 112, lh: 26, icon: 'film', clips: [ { x: -150, w: 420, kind: 'solid', label: 'Hook' }, { x: 278, w: 341, kind: 'solid', label: 'Setup' }, { x: 627, w: 359, kind: 'solid', label: 'Level 1' }, { x: 994, w: 381, kind: 'solid', label: 'Level 2' }, { x: 1383, w: 346, kind: 'solid', label: 'Level 3' }, { x: 1737, w: 373, kind: 'solid', label: 'B-roll' } ]},
+    { color: 'amber', y: 1028, h: 66, lh: 20, icon: 'text', clips: [ { x: -50, w: 198, kind: 'solid', label: 'Title' }, { x: 447, w: 301, kind: 'solid', label: 'Title' }, { x: 980, w: 209, kind: 'solid', label: 'Title' }, { x: 1601, w: 279, kind: 'solid', label: 'Title' } ]},
+  ],
+};
+
+// cA: the "clip" logo (?v=cA&logo=clip): a tall video track whose middle clip is Claude (zoomed in, so the other rows
+// are thin). Screen points; the Claude clip is centred on the page (x 864).
+VARIANTS.cA = [
+  { color: 'violet', h: 74, lh: 26, fs: 13, icon: 'layers', clips: [
+      { x: 60, w: 300, kind: 'solid', label: 'Overlay' }, { x: 700, w: 260, kind: 'solid', label: 'Overlay' }, { x: 1250, w: 380, kind: 'solid', label: 'Overlay' } ]},
+  { color: 'blue', h: 560, icon: 'film', clips: [
+      { x: 0, w: 190, kind: 'solid', label: 'Hook' }, { x: 196, w: 186, kind: 'solid', label: 'Level 1' },
+      { x: 388, w: 768, kind: 'claude', label: 'Claude', sel: true, sz: 430 },
+      { x: 1162, w: 230, kind: 'solid', label: 'Level 3' }, { x: 1398, w: 240, kind: 'solid', label: 'Outro' } ]},
+  { color: 'amber', h: 74, lh: 26, fs: 13, icon: 'text', clips: [
+      { x: 150, w: 300, kind: 'solid', label: 'Title' }, { x: 860, w: 280, kind: 'solid', label: 'Title' }, { x: 1300, w: 240, kind: 'solid', label: 'Title' } ]},
+  { color: 'green', h: 104, lh: 28, fs: 13, icon: 'mic', clips: [
+      { x: 0, w: 382, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 388, w: 768, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1162, w: 476, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+  { color: 'pink', h: 74, lh: 26, fs: 13, icon: 'note', clips: [
+      { x: 0, w: 1800, kind: 'solid', label: 'Music', wave: 'music' } ]},
+];
+
+// cL: the "light" logo (?v=cL&logo=light): C's rows with a clearing in the middle where the spark glows; the clips end
+// around it so its ray tips pass under their frosted ends. Screen points; the spark is centred at page x 906.
+VARIANTS.cL = [
+  { color: 'violet', h: 150, icon: 'layers', clips: [
+      { x: 90, w: 350, kind: 'solid', label: 'Overlay' }, { x: 1110, w: 190, kind: 'solid', label: 'Overlay' }, { x: 1330, w: 400, kind: 'solid', label: 'Overlay' } ]},
+  { color: 'blue', h: 234, icon: 'film', clips: [
+      { x: 0, w: 330, kind: 'solid', label: 'Hook' }, { x: 336, w: 230, kind: 'solid', label: 'Level 1' },
+      { x: 1066, w: 234, kind: 'solid', label: 'Level 3' }, { x: 1306, w: 420, kind: 'solid', label: 'Outro' } ]},
+  { color: 'amber', h: 150, icon: 'text', clips: [
+      { x: 210, w: 330, kind: 'solid', label: 'Title' }, { x: 1100, w: 130, kind: 'solid', label: 'Title' }, { x: 1250, w: 260, kind: 'solid', label: 'Title' } ]},
+  { color: 'green', h: 200, icon: 'mic', clips: [
+      { x: 0, w: 560, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1066, w: 660, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+  { color: 'pink', h: 140, icon: 'note', clips: [
+      { x: 0, w: 1800, kind: 'solid', label: 'Music', wave: 'music' } ]},
+];
+
+// cT: the "tile" logo (?v=cT&logo=tile&tile=orange|dark|cream|creamsq), Artem on C, 2026-11-25: "make claude logo stand out more
+// ... it needs to have a BG and I want the timeline blocks to be arranged almost around it". The tile sits over the
+// blue, amber and green rows (page y 334-894); their clips stop 22 points short of it on both sides, the overlay row
+// runs above it and the music row below. "it feels a bit squashed": the page (16:10) is stretched 11% sideways onto
+// the monitor (about 16:9), so the tile is drawn at 90.2% width (page x 653-1159) to come out square on the screen.
+VARIANTS.cT = [
+  { color: 'violet', h: 150, icon: 'layers', clips: [
+      { x: 90, w: 350, kind: 'solid', label: 'Overlay' }, { x: 600, w: 330, kind: 'solid', label: 'Overlay' }, { x: 1240, w: 400, kind: 'solid', label: 'Overlay' } ]},
+  { color: 'blue', h: 234, icon: 'film', clips: [
+      { x: 0, w: 250, kind: 'solid', label: 'Hook' }, { x: 256, w: 284, kind: 'solid', label: 'Level 1' },
+      { x: 1088, w: 242, kind: 'solid', label: 'Level 3' }, { x: 1336, w: 310, kind: 'solid', label: 'Outro' } ]},
+  { color: 'amber', h: 150, icon: 'text', clips: [
+      { x: 150, w: 390, kind: 'solid', label: 'Title' }, { x: 1088, w: 264, kind: 'solid', label: 'Title' }, { x: 1400, w: 210, kind: 'solid', label: 'Title' } ]},
+  { color: 'green', h: 200, icon: 'mic', clips: [
+      { x: 0, w: 540, kind: 'solid', label: 'Voice', wave: 'voice' }, { x: 1088, w: 558, kind: 'solid', label: 'Voice', wave: 'voice' } ]},
+  { color: 'pink', h: 140, icon: 'note', clips: [
+      { x: 0, w: 1800, kind: 'solid', label: 'Music', wave: 'music' } ]},
+];
+const PARAMS = new URLSearchParams(location.search);
+if (PARAMS.get('theme') === 'dark') document.documentElement.classList.add('dark');
+const VARIANT = PARAMS.get('v') || 'c';        // C is the look Artem picked
+const EXPORT = VARIANT.indexOf('bg') === 0;
+const TRACKS = VARIANTS[VARIANT];
+// page width (?w=, points): the lanes' content is spread over the wider page by F, the chrome keeps its size
+const W = +(PARAMS.get('w') || 1728), F = (W - 84) / (1728 - 84);
+document.documentElement.style.setProperty('--W', W + 'px');
+if (F !== 1) for (const tr of TRACKS) for (const c of tr.clips) { c.x = Math.round(c.x * F); c.w = Math.round(c.w * F); }
+if (VARIANT === 'b') PLAYHEAD.x = 640;
+const LOGO = PARAMS.get('logo');                // clip | panel | light: the Claude logo built into the editor
+if (LOGO) document.documentElement.classList.add('logo', 'logo-' + LOGO);
+if (VARIANT === 'cA') PLAYHEAD.x = 385;          // on the cut before the Claude clip
+if (VARIANT === 'cT') PLAYHEAD.x = 253;          // on the cut between Hook and Level 1
+if (VARIANT === 'cL') PLAYHEAD.x = 333;          // on the cut between Hook and Level 1, clear of the rays
+if (EXPORT) { T0 = 184; document.documentElement.classList.add('export'); document.body.classList.add('export'); }
+/* ============================================================================ */
+
+function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+const ICONS = {
+  layers: '<path d="M10 3 2.8 7 10 11l7.2-4z"/><path d="M3.4 10.6 10 14.3l6.6-3.7"/><path d="M3.4 13.8 10 17.5l6.6-3.7" opacity=".55"/>',
+  film:   '<rect x="2.8" y="4" width="14.4" height="12" rx="2.6"/><path d="M6.6 4v12M13.4 4v12M2.8 8h3.8M2.8 12h3.8M13.4 8h3.8M13.4 12h3.8"/>',
+  mic:    '<rect x="7.2" y="2.6" width="5.6" height="9.4" rx="2.8"/><path d="M4.4 9.6a5.6 5.6 0 0 0 11.2 0M10 15.2v2.4"/>',
+  note:   '<path d="M7.6 14.6V5.2l8-1.8v9.4"/><circle cx="5.6" cy="14.6" r="2"/><circle cx="13.6" cy="12.8" r="2"/>',
+  text:   '<path d="M4.5 6V4.5h11V6M10 4.5v11M7.6 15.5h4.8"/>',
+};
+const icon = (n, s, col) => `<svg width="${s}" height="${s}" viewBox="0 0 20 20" fill="none" stroke="${col}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`;
+
+/* One frame of abstract "footage". W x H is the frame size, k is the frame number inside the clip (shapes drift a little). */
+let uid = 0;
+function frame(scene, col, W, H, k) {
+  const [base, dark, mid, light] = col, id = 'g' + (uid++), d = k * 5;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="aspect-ratio:${W}/${H};width:auto"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${mid}"/><stop offset="1" stop-color="${base}"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#${id})"/>`;
+  const m = Math.min(W, H);
+  if (scene === 'person') {
+    s += `<rect x="${W * .08}" y="${H * .1}" width="${W * .3}" height="${H * .2}" rx="${m * .05}" fill="${light}" opacity=".5"/>`;
+    s += `<ellipse cx="${W * .5 + d}" cy="${H * 1.02}" rx="${W * .4}" ry="${H * .3}" fill="${dark}"/>`;
+    s += `<circle cx="${W * .5 + d}" cy="${H * .47}" r="${m * .22}" fill="#fff" opacity=".95"/>`;
+  } else if (scene === 'shapes') {
+    s += `<circle cx="${W * .36 + d}" cy="${H * .36}" r="${m * .27}" fill="${light}"/>`;
+    s += `<path d="M${W * .2} ${H} L${W * .66 - d} ${H * .5} L${W * 1.1} ${H} Z" fill="${dark}"/>`;
+    s += `<rect x="${W * .62}" y="${H * .12}" width="${m * .24}" height="${m * .24}" rx="${m * .06}" fill="#fff" opacity=".95" transform="rotate(${12 + k * 4} ${W * .74} ${H * .2})"/>`;
+  } else if (scene === 'hills') {
+    s += `<circle cx="${W * .68 - d}" cy="${H * .3}" r="${m * .17}" fill="#fff" opacity=".95"/>`;
+    s += `<ellipse cx="${W * .2}" cy="${H * 1.02}" rx="${W * .62}" ry="${H * .36}" fill="${light}" opacity=".75"/>`;
+    s += `<ellipse cx="${W * .85}" cy="${H * 1.06}" rx="${W * .6}" ry="${H * .3}" fill="${dark}"/>`;
+  } else if (scene === 'ring') {
+    s += `<circle cx="${W * .5}" cy="${H * .46}" r="${m * .3}" fill="none" stroke="#fff" stroke-width="${m * .11}" opacity=".95" stroke-dasharray="${m * (1.1 + k * .18)} ${m * 3}" stroke-linecap="round" transform="rotate(-90 ${W * .5} ${H * .46})"/>`;
+    s += `<circle cx="${W * .5}" cy="${H * .46}" r="${m * .3}" fill="none" stroke="${dark}" stroke-width="${m * .11}" opacity=".35"/>`;
+    s += `<rect x="${W * .22}" y="${H * .8}" width="${W * .56}" height="${m * .09}" rx="${m * .045}" fill="${light}"/>`;
+  } else if (scene === 'screen') {
+    s += `<rect x="${W * .1}" y="${H * .14}" width="${W * .8}" height="${H * .72}" rx="${m * .08}" fill="#fff" opacity=".95"/>`;
+    s += `<rect x="${W * .17}" y="${H * .27}" width="${W * (.34 + k * .05)}" height="${H * .12}" rx="${H * .06}" fill="${base}"/>`;
+    s += `<rect x="${W * .17}" y="${H * .46}" width="${W * .56}" height="${H * .1}" rx="${H * .05}" fill="${light}"/>`;
+    s += `<rect x="${W * .17}" y="${H * .63}" width="${W * .4}" height="${H * .1}" rx="${H * .05}" fill="${light}"/>`;
+  } else if (scene === 'split') {
+    s += `<rect x="${W * .08}" y="${H * .14}" width="${W * .39}" height="${H * .72}" rx="${m * .08}" fill="#fff" opacity=".95"/>`;
+    s += `<rect x="${W * .53}" y="${H * .14}" width="${W * .39}" height="${H * .72}" rx="${m * .08}" fill="${dark}"/>`;
+    s += `<circle cx="${W * .275}" cy="${H * .5}" r="${m * .14}" fill="${base}"/>`;
+    s += `<circle cx="${W * .725}" cy="${H * .5}" r="${m * .14}" fill="${light}"/>`;
+  }
+  return s + '</svg>';
+}
+
+function voiceBars(w, h, seed) {
+  const r = rng(seed), n = Math.floor((w - 28 + 5) / 11); let out = '', env = .3, target = .7, hold = 0;
+  for (let i = 0; i < n; i++) {
+    if (hold <= 0) { target = r() < .16 ? .05 : .35 + r() * .65; hold = 2 + Math.floor(r() * 7); }
+    hold--; env += (target - env) * .5;
+    out += `<i style="height:${Math.max(6, env * (.5 + .5 * r()) * h).toFixed(1)}px"></i>`;
+  }
+  return out;
+}
+function musicBars(w, h, seed) {
+  const r = rng(seed), n = Math.floor((w - 28 + 3) / 6); let out = '';
+  for (let i = 0; i < n; i++) {
+    const beat = i % 8 === 0 ? 1 : i % 4 === 0 ? .78 : 0, swell = .5 + .5 * Math.sin(i * .045 - 1);
+    const v = Math.min(1, (.22 + .38 * r() + .4 * beat) * (.55 + .45 * swell));
+    out += `<i style="height:${Math.max(4, v * h).toFixed(1)}px"></i>`;
+  }
+  return out;
+}
+
+/* ruler */
+(() => {
+  let h = '';
+  for (let s = 0; s * PX_PER_SEC * F < W - T0; s++) {
+    const x = T0 + s * PX_PER_SEC * F, t = START_SEC + s, major = t % 5 === 0;
+    h += `<div class="tick ${major ? 'major' : 'minor'}" style="left:${x}px"></div>`;
+    if (major) h += `<div class="lab" style="left:${x}px">${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</div>`;
+  }
+  document.getElementById('ruler').innerHTML = h;
+})();
+
+/* tracks */
+(() => {
+  const GAP = 14; let y = 9, h = '', seed = 7;
+  for (const [ti, tr] of TRACKS.entries()) {
+    const col = C[tr.color];
+    h += `<div class="head" style="top:${y}px;height:${tr.h}px"><div class="chip" style="background:${col[3]}">${icon(tr.icon, 24, col[1])}</div></div>`;
+    h += `<div class="lane" style="top:${y}px;height:${tr.h}px">`;
+    const ch = tr.h - 16;                                   // clip height
+    for (const c of tr.clips) {
+      const cc = C[c.color || tr.color]; let body = '';
+      if (c.kind === 'film') {
+        const fh = ch - 38, fw = Math.round(fh * (tr.h > 200 ? 9 / 16 : 16 / 9)), n = Math.ceil((c.w - 12) / (fw + 3));
+        let f = ''; for (let k = 0; k < n; k++) f += frame(c.scene, cc, fw, fh, k);
+        body = `<div class="strip">${f}</div>`;
+      } else if (c.kind === 'voice') body = `<div class="wave">${voiceBars(c.w, ch - 50, seed++)}</div>`;
+      else if (c.kind === 'music') body = `<div class="wave music">${musicBars(c.w, ch - 46, seed++)}</div>`;
+      else if (c.kind === 'title') body = `<div class="titlebody"><i style="width:82%"></i><i style="width:54%"></i></div>`;
+      else if (c.kind === 'solid') body = `<div class="ends"><i></i><i></i></div>` + (c.wave ? `<div class="wave inset${c.wave === 'music' ? ' music' : ''}">${(c.wave === 'music' ? musicBars : voiceBars)(c.w - 32, ch - (tr.lh || 40) - (c.wave === 'music' ? 26 : 24), seed++)}</div>` : '');
+      else if (c.kind === 'claude') body = `<div class="ends"><i></i><i></i></div><div class="mark" style="--sz:${c.sz}px"><svg class="spark" fill="url(#sparkwhite)"><use href="#spark"/></svg></div>`;
+      else if (c.kind === 'pill') body = `<div class="pillbody"><i style="background:${cc[0]}"></i><i style="background:${cc[2]};width:22%"></i></div>`;
+      const lbl = (c.kind === 'pill' || c.w < 130) ? '' : `<div class="lbl">${c.kind === 'title' ? '<b style="font-size:15px">T</b>' : ''}${c.kind === 'claude' ? '<svg class="mini"><use href="#spark"/></svg>' : ''}${c.label}</div>`;
+      const bg = c.kind === 'pill' ? cc[3] : cc[0], cls = c.kind === 'solid' ? ' solid' : c.kind === 'claude' ? ' solid claude' : '';
+      const inner = lbl + body, x = T0 - 84 + c.x;
+      const lh = (tr.lh ? `;--lh:${tr.lh}px` : '') + (tr.fs ? `;--fs:${tr.fs}px` : ''), id = `${ti}-${tr.clips.indexOf(c)}`;
+      if (c.sel) h += `<div class="clip sel${cls}" data-id="${id}" style="left:${x}px;width:${c.w}px;background:${bg}${lh}"><div class="inner">${inner}</div></div>`;
+      else h += `<div class="clip${cls}" data-id="${id}" style="left:${x}px;width:${c.w}px;background:${bg}${lh}">${inner}</div>`;
+    }
+    h += '</div>';
+    y += tr.h + GAP;
+  }
+  document.getElementById('tracks').innerHTML = h;
+  document.getElementById('playhead').style.left = (T0 + Math.round(PLAYHEAD.x * F)) + 'px';
+})();
+
+/* the Claude logo: panel and light */
+(() => {
+  const P = PARAMS, num = (k, d) => (P.get(k) !== null ? +P.get(k) : d);
+  if (LOGO === 'panel') {
+    const box = document.createElement('div');
+    box.className = 'claudebox';
+    box.style.setProperty('--dim', num('dim', .38)); box.style.setProperty('--blur', num('blur', 0) + 'px');
+    box.innerHTML = `<div class="panel"><svg class="spark"><use href="#spark"/></svg><div class="txt"><h1>Claude</h1>
+      <p>Editing “V15 How To Edit”</p>
+      <div class="ask">Cut the pauses, add captions<div class="send"><svg width="26" height="26" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 16V4M5 9l5-5 5 5"/></svg></div></div></div></div>`;
+    document.body.appendChild(box);
+  }
+  if (LOGO === 'light') {
+    const tracks = document.getElementById('tracks');
+    for (const lane of [...tracks.querySelectorAll('.lane')]) {
+      const bg = document.createElement('div'); bg.className = 'lanebg';
+      bg.style.top = lane.style.top; bg.style.height = lane.style.height;
+      tracks.insertBefore(bg, tracks.firstChild);
+    }
+    const a = num('alpha', .74);                    // clips become frosted glass over the light
+    const sz = num('sz', 640), cx = 84 + (num('cx', 906) - 84) * F, cy = num('cy', 470);   // tracks' own coordinates
+    const tb = tracks.getBoundingClientRect();
+    for (const c of tracks.querySelectorAll('.clip')) {           // only the clips the rays reach are frosted
+      const r = c.getBoundingClientRect(), x0 = r.left - tb.left, y0 = r.top - tb.top;
+      const hit = x0 < cx + sz / 2 && x0 + r.width > cx - sz / 2 && y0 < cy + sz / 2 && y0 + r.height > cy - sz / 2;
+      const m = c.style.background.match(/rgb\((\d+), (\d+), (\d+)\)/);
+      if (m && hit) { c.style.background = `rgba(${m[1]}, ${m[2]}, ${m[3]}, ${a})`; c.classList.add('frost'); }
+    }
+    tracks.style.setProperty('--frost', num('frost', 16) + 'px'); tracks.style.setProperty('--bloom', num('bloom', .22));
+    for (const k of ['core', 'bloom']) {
+      const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      s.setAttribute('class', 'glowmark ' + k);
+      s.style.cssText += `left:${cx - sz / 2}px;top:${cy - sz / 2}px;width:${sz}px;height:${sz}px`;
+      s.innerHTML = '<use href="#spark"/>';
+      tracks.appendChild(s);
+    }
+  }
+})();
+
+/* the Claude logo on a tile, in the clearing of cT */
+(() => {
+  if (LOGO !== 'tile') return;
+  const P = PARAMS, num = (k, d) => (P.get(k) !== null ? +P.get(k) : d), kind = P.get('tile') || 'orange';
+  const tracks = document.getElementById('tracks');
+  const sz = num('sz', 560), cx = 84 + (num('cx', 906) - 84) * F, cy = num('cy', 479);   // tracks' own coordinates
+  const k = num('sx', .902 * W / 1728);         // undoes the warp's sideways stretch at the tile; 1 on the 1915 page
+  const box = `left:${cx - sz / 2}px;top:${cy - sz / 2}px;width:${sz}px;height:${sz}px;transform:scaleX(${k})`;
+  const tile = document.createElement('div');
+  tile.className = 'tilemark ' + kind; tile.style.cssText = box;
+  tile.innerHTML = '<svg class="spark"><use href="#spark"/></svg>';
+  const bloom = document.createElement('div');
+  bloom.className = 'tilebloom ' + kind; bloom.style.cssText = box + `;--bloom:${num('bloom', .3)}`;
+  tracks.appendChild(tile); tracks.appendChild(bloom);
+})();
+</script>
+</body>
+</html>

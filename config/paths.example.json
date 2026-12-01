@@ -1,0 +1,5 @@
+{
+  "_note": "Copy to paths.local.json and fill in this computer's folders (SETUP.md, Folders). Never uploaded. Windows: forward slashes, C:/Users/...",
+  "photos": "<your photo library: the folder of photos of you that thumbnails are built from>",
+  "videos": "<the folder with a folder per video; finished thumbnails go in its Thumbnails folder>"
+}

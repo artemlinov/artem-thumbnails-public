@@ -1,0 +1,7 @@
+# The Python packages the scripts use, installed into .venv (see SETUP.md). Playwright renders coded screens in the
+# installed Google Chrome, so it needs no browser download. rembg runs the cut-out models (engine/cutout.py).
+numpy==2.5.4
+opencv-python==5.0.0.93
+pillow==13.0.0
+playwright==1.65.1
+rembg[cpu]==2.0.88

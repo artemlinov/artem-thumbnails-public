@@ -1,0 +1,11 @@
+.DS_Store
+__pycache__/
+*.pyc
+.claude/settings.local.json
+
+
+# This computer's own folders (config/paths.example.json is the template), its Python packages, and thumbnails being
+# made (jobs/<NN Title>/: PSDs and previews; engine/share.py puts finished ones in the video's Thumbnails folder)
+config/paths.local.json
+.venv/
+jobs/
